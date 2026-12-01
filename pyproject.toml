@@ -1,0 +1,22 @@
+[project]
+name = "whisper-webui"
+version = "0.0.0"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+  "ctranslate2",
+  "faster-whisper",
+  "ffmpeg-python==0.2.0",
+  "gradio>=4.44.0,<6.0",
+  "yt-dlp",
+  "json5",
+  "more-itertools",
+
+  # Torch stack
+  "torch",
+  "torchaudio",
+
+  # Needed by diarization
+  "intervaltree",
+  "srt",
+  "pyannote.audio",
+]
