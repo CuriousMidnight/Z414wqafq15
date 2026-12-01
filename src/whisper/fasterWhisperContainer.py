@@ -1,6 +1,7 @@
 import os
 from typing import List, Union
 
+import torch
 from faster_whisper import WhisperModel, download_model
 from src.config import ModelConfig, VadInitialPromptMode
 from src.hooks.progressListener import ProgressListener
@@ -57,7 +58,12 @@ class FasterWhisperContainer(AbstractWhisperContainer):
         if (device is None):
             device = "auto"
 
-        model = WhisperModel(model_url, device=device, compute_type=self.compute_type)
+        compute_type = self.compute_type
+        if compute_type == "float16" and (device == "cpu" or (device == "auto" and not torch.cuda.is_available())):
+            print("WARNING: float16 compute_type is not supported on CPU - falling back to int8.")
+            compute_type = "int8"
+
+        model = WhisperModel(model_url, device=device, compute_type=compute_type)
         return model
 
     def create_callback(self, language: str = None, task: str = None, 

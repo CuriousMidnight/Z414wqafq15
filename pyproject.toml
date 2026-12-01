@@ -6,7 +6,7 @@ dependencies = [
   "ctranslate2",
   "faster-whisper",
   "ffmpeg-python==0.2.0",
-  "gradio>=4.44.0,<6.0",
+  "gradio>=4.44.0",
   "yt-dlp",
   "json5",
   "more-itertools",

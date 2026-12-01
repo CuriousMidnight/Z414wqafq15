@@ -1,7 +1,7 @@
 git+https://github.com/openai/whisper.git
 transformers
 ffmpeg-python==0.2.0
-gradio>=4.44.0,<6.0
+gradio>=4.44.0
 yt-dlp
 more-itertools
 torchaudio
