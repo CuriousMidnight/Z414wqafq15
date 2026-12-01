@@ -1,7 +1,24 @@
+import ctypes
+import glob
 import os
+import site
+import sys
 from typing import List, Union
 
 import torch
+
+def _preload_cuda_libs():
+    if not sys.platform.startswith("linux"):
+        return
+    for sp in site.getsitepackages():
+        for pattern in ("nvidia/cublas/lib/libcublas*.so*", "nvidia/cudnn/lib/libcudnn*.so*"):
+            for lib_path in sorted(glob.glob(os.path.join(sp, pattern))):
+                try:
+                    ctypes.CDLL(lib_path, mode=ctypes.RTLD_GLOBAL)
+                except OSError:
+                    pass
+
+_preload_cuda_libs()
 from faster_whisper import WhisperModel, download_model
 from src.config import ModelConfig, VadInitialPromptMode
 from src.hooks.progressListener import ProgressListener
