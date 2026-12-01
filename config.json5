@@ -1,7 +1,33 @@
 {
     "models": [
-        // Configuration for the built-in models. You can remove any of these 
-        // if you don't want to use the default models.
+        // Faster-Whisper (CTranslate2) models
+        {
+            "name": "deepdml/faster-whisper-large-v3-turbo-ct2",
+            "url": "deepdml/faster-whisper-large-v3-turbo-ct2",
+            "type": "ctranslate2"
+        },
+        {
+            "name": "mydubber-org/whisper-large-v3-turbo-ct2-int8",
+            "url": "mydubber-org/whisper-large-v3-turbo-ct2-int8",
+            "type": "ctranslate2"
+        },
+        {
+            "name": "Twoeir/whisper-ja-1.5B-ct2",
+            "url": "Twoeir/whisper-ja-1.5B-ct2",
+            "type": "ctranslate2"
+        },
+        {
+            "name": "TransWithAI/whisper-ja-1.5B-ct2",
+            "url": "TransWithAI/whisper-ja-1.5B-ct2",
+            "type": "ctranslate2"
+        },
+        {
+            "name": "distil-whisper/distil-large-v3.5-ct2",
+            "url": "distil-whisper/distil-large-v3.5-ct2",
+            "type": "ctranslate2"
+        },
+
+        // Built-in Whisper models (compatible with both faster-whisper and whisper)
         {
             "name": "tiny",
             "url": "tiny" 
@@ -34,19 +60,16 @@
             "name": "large-v3",
             "url": "large-v3"
         },
+
+        // Whisper (HuggingFace) models (requires whisper implementation)
         {
-            "name": "distil-whisper/distil-large-v3.5-ct2",
-            "url": "distil-whisper/distil-large-v3.5-ct2",
-            "type": "ctranslate2"
+            "name": "openai/whisper-large-v3-turbo",
+            "url": "openai/whisper-large-v3-turbo",
+            "type": "huggingface"
         },
         {
             "name": "distil-whisper/distil-large-v2",
             "url": "distil-whisper/distil-large-v2",
-            "type": "huggingface"
-        },
-        {
-            "name": "openai/whisper-large-v3-turbo",
-            "url": "openai/whisper-large-v3-turbo",
             "type": "huggingface"
         },
         // Uncomment to add custom Japanese models
@@ -101,7 +124,7 @@
     "whisper_implementation": "faster-whisper",
 
     // The default model name.
-    "default_model_name": "distil-whisper/distil-large-v3.5-ct2",
+    "default_model_name": "deepdml/faster-whisper-large-v3-turbo-ct2",
     // The default VAD.
     "default_vad": "silero-vad",
     // A commma delimited list of CUDA devices to use for parallel processing. If None, disable parallel processing.
