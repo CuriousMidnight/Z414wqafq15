@@ -1,8 +1,10 @@
 import ctypes
 import glob
 import os
+import shutil
 import site
 import sys
+import tempfile
 from typing import List, Union
 
 import torch
@@ -34,14 +36,83 @@ class FasterWhisperContainer(AbstractWhisperContainer):
                        cache: ModelCache = None, models: List[ModelConfig] = []):
         super().__init__(model_name, device, compute_type, download_root, cache, models)
     
+    def _get_hf_ct2_cache_dir(self, model_config: ModelConfig) -> str:
+        root_dir = self.download_root or os.path.join(os.path.expanduser("~"), ".cache", "whisper")
+        safe_name = model_config.name.replace("/", "--").replace("\\", "--")
+        return os.path.join(root_dir, "ct2", safe_name)
+
+    def _convert_hf_model(self, model_config: ModelConfig) -> str:
+        """Convert a HuggingFace Whisper model to CTranslate2 format and cache it locally."""
+        target_dir = self._get_hf_ct2_cache_dir(model_config)
+        if os.path.isfile(os.path.join(target_dir, "model.bin")) and os.path.isfile(os.path.join(target_dir, "config.json")):
+            return target_dir
+
+        try:
+            import ctranslate2
+            from transformers import AutoTokenizer, WhisperFeatureExtractor
+        except ImportError as e:
+            raise Exception(
+                f"Model '{model_config.name}' is a HuggingFace model. To use it with faster-whisper, "
+                "install 'transformers' (pip install transformers) for automatic conversion, "
+                "or use --whisper_implementation whisper, or select a CTranslate2 model."
+            ) from e
+
+        parent_dir = os.path.dirname(target_dir)
+        os.makedirs(parent_dir, exist_ok=True)
+        if os.path.isdir(target_dir) and not os.path.isfile(os.path.join(target_dir, "model.bin")):
+            shutil.rmtree(target_dir, ignore_errors=True)
+
+        tmp_dir = tempfile.mkdtemp(prefix=f"{os.path.basename(target_dir)}.tmp-", dir=parent_dir)
+        try:
+            print(f"Converting HuggingFace model '{model_config.url}' to CTranslate2 format in {target_dir}")
+            use_fp16 = self.compute_type in ("float16", "int8_float16") or (
+                self.compute_type == "auto" and torch.cuda.is_available()
+            )
+            quantization = "float16" if use_fp16 else None
+
+            converter = ctranslate2.converters.TransformersConverter(model_config.url)
+            converter.convert(tmp_dir, quantization=quantization, force=True)
+
+            tokenizer_path = os.path.join(tmp_dir, "tokenizer.json")
+            if not os.path.isfile(tokenizer_path):
+                tokenizer = AutoTokenizer.from_pretrained(model_config.url)
+                if hasattr(tokenizer, "backend_tokenizer"):
+                    tokenizer.backend_tokenizer.save(tokenizer_path)
+                else:
+                    tokenizer.save_pretrained(tmp_dir)
+
+            preprocessor_path = os.path.join(tmp_dir, "preprocessor_config.json")
+            if not os.path.isfile(preprocessor_path):
+                feature_extractor = WhisperFeatureExtractor.from_pretrained(model_config.url)
+                feature_extractor.save_pretrained(tmp_dir)
+
+            try:
+                os.replace(tmp_dir, target_dir)
+            except OSError:
+                # Another parallel worker may have finished converting first.
+                if os.path.isfile(os.path.join(target_dir, "model.bin")):
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                else:
+                    raise
+        except Exception:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise
+
+        return target_dir
+
     def ensure_downloaded(self):
         """
         Ensure that the model is downloaded. This is useful if you want to ensure that the model is downloaded before
         passing the container to a subprocess.
         """
         model_config = self._get_model_config()
-        
-        if os.path.isdir(model_config.url):
+        if model_config is None:
+            return
+
+        model_type = (model_config.type or "whisper").lower()
+        if model_type in ["huggingface", "hf"]:
+            model_config.path = self._convert_hf_model(model_config)
+        elif os.path.isdir(model_config.url):
             model_config.path = model_config.url
         else:
             model_config.path = download_model(model_config.url, output_dir=self.download_root)
@@ -58,17 +129,19 @@ class FasterWhisperContainer(AbstractWhisperContainer):
     def _create_model(self):
         print("Loading faster whisper model " + self.model_name + " for device " + str(self.device))
         model_config = self._get_model_config()
-        model_url = model_config.url
+        model_url = model_config.url if model_config is not None else self.model_name
+        model_type = (model_config.type or "whisper").lower() if model_config is not None else "whisper"
 
-        if model_config.type == "huggingface":
-            raise Exception("FasterWhisperContainer requires a CTranslate2 model; use --whisper_implementation whisper for HuggingFace models or convert with ct2-transformers-converter.")
-
-        if model_config.type == "whisper":
-            if model_url not in ["tiny", "base", "small", "medium", "large", "large-v1", "large-v2", "large-v3"]:
-                raise Exception("FasterWhisperContainer does not yet support Whisper models. Use ct2-transformers-converter to convert the model to a faster-whisper model.")
+        if model_type in ["huggingface", "hf"]:
+            model_url = self._convert_hf_model(model_config)
+        elif model_type in ["whisper", "w"]:
+            if model_url.startswith(("http://", "https://", "file://")) or model_url.endswith(".pt"):
+                raise Exception("FasterWhisperContainer does not support raw PyTorch Whisper models; use --whisper_implementation whisper or convert with ct2-transformers-converter.")
             if model_url == "large":
                 # large is an alias for large-v3
                 model_url = "large-v3"
+        elif model_type not in ["ctranslate2", "ct2"]:
+            raise ValueError(f"Unknown model type: {model_type}")
 
         device = self.device
 
@@ -80,7 +153,7 @@ class FasterWhisperContainer(AbstractWhisperContainer):
             print("WARNING: float16 compute_type is not supported on CPU - falling back to int8.")
             compute_type = "int8"
 
-        model = WhisperModel(model_url, device=device, compute_type=compute_type)
+        model = WhisperModel(model_url, device=device, compute_type=compute_type, download_root=self.download_root)
         return model
 
     def create_callback(self, language: str = None, task: str = None, 

@@ -1,10 +1,10 @@
 from typing import List
 
-import ffmpeg
 from src.config import ModelConfig
 from src.hooks.progressListener import ProgressListener
 from src.modelCache import ModelCache
 from src.prompts.abstractPromptStrategy import AbstractPromptStrategy
+from src.utils import get_audio_duration
 from src.whisper.abstractWhisperContainer import AbstractWhisperCallback, AbstractWhisperContainer
 
 class DummyWhisperContainer(AbstractWhisperContainer):
@@ -71,7 +71,7 @@ class DummyWhisperCallback(AbstractWhisperCallback):
 
         # Estimate length
         if isinstance(audio, str):
-            audio_length = ffmpeg.probe(audio)["format"]["duration"]
+            audio_length = get_audio_duration(audio)
         # Format is pcm_s16le at a sample rate of 16000, loaded as a float32 array.
         else:
             audio_length = len(audio) / 16000

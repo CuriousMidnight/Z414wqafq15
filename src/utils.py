@@ -1,3 +1,4 @@
+import os
 import textwrap
 import unicodedata
 import re
@@ -273,3 +274,62 @@ def download_file(url: str, destination: str):
 
                     output.write(buffer)
                     loop.update(len(buffer))
+
+
+def get_audio_duration(file: str) -> float:
+    """Return the duration of an audio file in seconds, with clear errors and stream fallback."""
+    if not file or not os.path.exists(file):
+        raise FileNotFoundError(f"Audio file not found: {file}. Please upload the file again.")
+
+    import ffmpeg
+
+    try:
+        probe_info = ffmpeg.probe(file)
+    except ffmpeg.Error as e:
+        stderr = e.stderr.decode("utf-8", errors="replace").strip() if e.stderr else str(e)
+        raise RuntimeError(f"ffprobe failed for '{os.path.basename(file)}': {stderr}") from e
+
+    duration_str = probe_info.get("format", {}).get("duration")
+    if duration_str is not None and duration_str != "N/A":
+        return float(duration_str)
+
+    for stream in probe_info.get("streams", []):
+        stream_duration = stream.get("duration")
+        if stream_duration is not None and stream_duration != "N/A":
+            return float(stream_duration)
+
+    # Headerless streams (e.g. raw ADTS AAC) may omit container duration metadata.
+    try:
+        out, _ = (
+            ffmpeg.input(file, threads=0)
+            .output("-", format="s16le", acodec="pcm_s16le", ac=1, ar=16000)
+            .run(cmd="ffmpeg", capture_stdout=True, capture_stderr=True)
+        )
+    except ffmpeg.Error as e:
+        stderr = e.stderr.decode("utf-8", errors="replace").strip() if e.stderr else str(e)
+        raise RuntimeError(f"ffmpeg failed to decode '{os.path.basename(file)}': {stderr}") from e
+
+    return len(out) / (2 * 16000)
+
+
+def register_client_disconnect_handler(app):
+    """Suppress noisy ASGI tracebacks when a client aborts an upload or request mid-stream."""
+    if not (hasattr(app, "add_exception_handler") and hasattr(app, "build_middleware_stack")):
+        return
+
+    from starlette.requests import ClientDisconnect
+    from starlette.responses import Response
+
+    async def _handle_client_disconnect(request, exc):
+        return Response(status_code=499)
+
+    app.add_exception_handler(ClientDisconnect, _handle_client_disconnect)
+    stack = app.build_middleware_stack()
+
+    async def _suppress_disconnect_stack(scope, receive, send):
+        try:
+            await stack(scope, receive, send)
+        except ClientDisconnect:
+            pass
+
+    app.middleware_stack = _suppress_disconnect_stack

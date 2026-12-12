@@ -36,7 +36,7 @@ import ffmpeg
 import gradio as gr
 
 from src.download import ExceededMaximumDuration, download_url
-from src.utils import get_max_line_width, optional_int, slugify, str2bool, write_srt, write_vtt
+from src.utils import get_max_line_width, optional_int, register_client_disconnect_handler, slugify, str2bool, write_srt, write_vtt
 from src.vad import AbstractTranscription, NonSpeechStrategy, PeriodicTranscriptionConfig, TranscriptionConfig, VadPeriodicTranscription, VadSileroTranscription
 from src.whisper.abstractWhisperContainer import AbstractWhisperContainer
 from src.whisper.whisperFactory import create_whisper_container
@@ -217,7 +217,10 @@ class WhisperTranscriber:
                          override_transcribe_file: Callable[[AudioSource], dict] = None, override_max_sources = None,
                          **decodeOptions: dict):
         try:
-            sources = self.__get_source(urlData, multipleFiles, microphoneData)
+            try:
+                sources = self.__get_source(urlData, multipleFiles, microphoneData)
+            except (FileNotFoundError, RuntimeError) as e:
+                raise gr.Error(str(e)) from e
 
             if override_max_sources is not None and len(sources) > override_max_sources:
                 raise ValueError("Maximum number of sources is " + str(override_max_sources) + ", but " + str(len(sources)) + " were provided")
@@ -438,7 +441,8 @@ class WhisperTranscriber:
 
             def on_progress(self, current: Union[int, float], total: Union[int, float]):
                 # From 0 to 1
-                self.progress(current / total)
+                if total > 0:
+                    self.progress(current / total)
 
             def on_finished(self):
                 self.progress(1)
@@ -597,10 +601,13 @@ def create_ui(app_config: ApplicationConfig):
 
     ui_article = "Read the [documentation here](https://gitlab.com/aadnk/whisper-webui/-/blob/main/docs/options.md)."
 
-    whisper_models = app_config.get_model_names()
+    whisper_models = app_config.get_model_names(app_config.whisper_implementation)
+    default_model = app_config.default_model_name
+    if whisper_models and default_model not in whisper_models:
+        default_model = whisper_models[0]
 
     common_inputs = lambda : [
-        gr.Dropdown(choices=whisper_models, value=app_config.default_model_name, label="Model"),
+        gr.Dropdown(choices=whisper_models, value=default_model, label="Model"),
         gr.Dropdown(choices=sorted(get_language_names()), label="Language", value=app_config.language),
         gr.Text(label="URL (YouTube, etc.)"),
         gr.File(label="Upload Files", file_count="multiple"),
@@ -717,6 +724,7 @@ def create_ui(app_config: ApplicationConfig):
     # Don't block yet, so that the OpenAI-compatible API can be added to the server
     app, _, _ = demo.launch(share=app_config.share, server_name=app_config.server_name, server_port=app_config.server_port, root_path=app_config.server_root,
                             prevent_thread_lock=True)
+    register_client_disconnect_handler(app)
     if is_openai_api_enabled(app_config):
         openai_api = register_openai_api(app, ui, app_config)
     else:

@@ -25,7 +25,7 @@ import torch
 import ffmpeg
 import numpy as np
 
-from src.utils import format_timestamp
+from src.utils import format_timestamp, get_audio_duration as _get_audio_duration
 from enum import Enum
 
 class NonSpeechStrategy(Enum):
@@ -522,7 +522,7 @@ class VadPeriodicTranscription(AbstractTranscription):
         return result
 
 def get_audio_duration(file: str):
-    return float(ffmpeg.probe(file)["format"]["duration"])
+    return _get_audio_duration(file)
 
 def load_audio(file: str, sample_rate: int = 16000, 
                start_time: str = None, duration: str = None):

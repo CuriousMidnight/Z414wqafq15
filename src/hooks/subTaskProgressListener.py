@@ -29,7 +29,7 @@ class SubTaskProgressListener(ProgressListener):
         self.sub_task_total = sub_task_total
 
     def on_progress(self, current: Union[int, float], total: Union[int, float]):
-        sub_task_progress_frac = current / total
+        sub_task_progress_frac = current / total if total > 0 else 0
         sub_task_progress = self.sub_task_start + self.sub_task_total * sub_task_progress_frac
         self.base_task_listener.on_progress(sub_task_progress, self.base_task_total)
 

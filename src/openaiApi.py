@@ -21,6 +21,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from starlette.requests import ClientDisconnect
+from starlette.responses import Response
 
 from src.config import VAD_INITIAL_PROMPT_MODE_VALUES, ApplicationConfig
 from src.diarization.diarization import Diarization
@@ -195,7 +197,7 @@ def resolve_model(name: Optional[str], app_config: ApplicationConfig) -> str:
         return app_config.default_model_name
 
     # Unknown names are refused rather than loaded, as models stay in memory until the app exits
-    model_names = app_config.get_model_names()
+    model_names = app_config.get_model_names(app_config.whisper_implementation)
 
     if name not in model_names:
         raise ApiError(404, f"The model {name} does not exist. Available models: " + ", ".join(model_names),
@@ -420,6 +422,8 @@ def register_openai_api(app: FastAPI, transcriber, app_config: ApplicationConfig
 
         except ApiError as e:
             return e.to_response()
+        except ClientDisconnect:
+            return Response(status_code=499)
         except Exception as e:
             traceback.print_exc()
             return ApiError(500, str(e)).to_response()

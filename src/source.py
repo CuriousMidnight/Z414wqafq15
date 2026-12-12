@@ -2,12 +2,9 @@
 import os
 import pathlib
 from typing import List
-import zipfile
-
-import ffmpeg
-from more_itertools import unzip
 
 from src.download import ExceededMaximumDuration, download_url
+from src.utils import get_audio_duration
 
 MAX_FILE_PREFIX_LENGTH = 17
 
@@ -24,7 +21,7 @@ class AudioSource:
 
     def get_audio_duration(self):
         if self._audio_duration is None:
-            self._audio_duration = float(ffmpeg.probe(self.source_path)["format"]["duration"])
+            self._audio_duration = get_audio_duration(self.source_path)
 
         return self._audio_duration
 
@@ -49,15 +46,16 @@ class AudioSourceCollection:
 
 def get_audio_source_collection(urlData: str, multipleFiles: List, microphoneData: str, input_audio_max_duration: float = -1) -> List[AudioSource]:
     output: List[AudioSource] = []
+    urlData = urlData.strip() if urlData else None
 
     if urlData:
         # Download from YouTube. This could also be a playlist or a channel.
         output.extend([ AudioSource(x) for x in download_url(urlData, input_audio_max_duration, playlistItems=None) ])
     else:
         # Add input files
-        if (multipleFiles is not None):
+        if multipleFiles is not None:
             output.extend([ AudioSource(x if isinstance(x, str) else x.name) for x in multipleFiles ])
-        if (microphoneData is not None):
+        if microphoneData:
             output.append(AudioSource(microphoneData))
 
     total_duration = 0
@@ -65,11 +63,7 @@ def get_audio_source_collection(urlData: str, multipleFiles: List, microphoneDat
     # Calculate total audio length. We do this even if input_audio_max_duration
     # is disabled to ensure that all the audio files are valid.
     for source in output:
-        audioDuration = ffmpeg.probe(source.source_path)["format"]["duration"]
-        total_duration += float(audioDuration)
-        
-        # Save audio duration
-        source._audio_duration = float(audioDuration)
+        total_duration += source.get_audio_duration()
 
     # Ensure the total duration of the audio is not too long
     if input_audio_max_duration > 0:

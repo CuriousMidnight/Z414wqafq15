@@ -1,4 +1,5 @@
 from enum import Enum
+import importlib.util
 import urllib
 
 import os
@@ -50,7 +51,7 @@ class ApplicationConfig:
     def __init__(self, models: List[ModelConfig] = [], input_audio_max_duration: int = 600, 
                  share: bool = False, 
                  server_name: str = None, server_port: int = 7860, server_root: str = "",
-                 queue_concurrency_count: int = 1, delete_uploaded_files: bool = True,
+                 queue_concurrency_count: int = 1, delete_uploaded_files: bool = False,
                  openai_api: bool = None, api_key: str = None,
                  whisper_implementation: str = "whisper",
                  default_model_name: str = "medium", default_vad: str = "silero-vad", 
@@ -138,8 +139,21 @@ class ApplicationConfig:
         self.diarization_max_speakers = diarization_max_speakers
         self.diarization_process_timeout = diarization_process_timeout
 
-    def get_model_names(self):
-        return [ x.name for x in self.models ]
+    def get_model_names(self, whisper_implementation: str = None):
+        if whisper_implementation is None:
+            return [x.name for x in self.models]
+
+        impl = whisper_implementation.lower().replace("_", "-")
+        has_transformers = importlib.util.find_spec("transformers") is not None
+        names = []
+        for model in self.models:
+            model_type = (model.type or "whisper").lower()
+            if impl == "whisper" and model_type in ["ctranslate2", "ct2"]:
+                continue
+            if impl == "faster-whisper" and model_type in ["huggingface", "hf"] and not has_transformers:
+                continue
+            names.append(model.name)
+        return names
 
     def update(self, **new_values):
         result = ApplicationConfig(**self.__dict__)

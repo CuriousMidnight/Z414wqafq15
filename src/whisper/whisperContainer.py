@@ -154,6 +154,8 @@ class WhisperContainer(AbstractWhisperContainer):
             else:
                 model_config.path = model_config.url
 
+        elif model_type in ["ctranslate2", "ct2"]:
+            raise ValueError(f"Model '{model_config.name}' is a CTranslate2 model and requires --whisper_implementation faster-whisper.")
         else:
             raise ValueError(f"Unknown model type {model_type}")
 

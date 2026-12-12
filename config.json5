@@ -108,7 +108,7 @@
     // The number of workers to use for the web server. Use -1 to disable queueing.
     "queue_concurrency_count": 1,
     // Whether or not to automatically delete all uploaded files, to save disk space
-    "delete_uploaded_files": true,
+    "delete_uploaded_files": false,
     // Whether to serve an OpenAI-compatible transcription endpoint at /v1/audio/transcriptions (see README.md). 
     // If null, it is served only when api_key is set; true serves it even without a key, open to anyone.
     "openai_api": null,
